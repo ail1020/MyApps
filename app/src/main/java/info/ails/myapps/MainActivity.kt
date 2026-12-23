@@ -1,96 +1,53 @@
 package info.ails.myapps
 
-import android.content.pm.ApplicationInfo
-import android.content.pm.PackageManager
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
+import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updatePadding
+import android.view.View
 
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var appList: MutableList<AppInfo>
-    private lateinit var filteredAppList: MutableList<AppInfo>
-    private lateinit var recyclerView: RecyclerView
-    private lateinit var adapter: AppAdapter
-    private var hideSystem = true
-    private var isAppNameAscending = false
-    private var isAppDateAscending = false
+    private val viewModel: AppsViewModel by viewModels()
+    private val adapter = AppAdapter()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        // Set up RecyclerView
-        recyclerView = findViewById(R.id.recyclerView)
-        recyclerView.layoutManager = LinearLayoutManager(this)
+        setContentView(R.layout.activity_main)
+        setSupportActionBar(findViewById(R.id.toolbar))
 
-        // Fetch all installed apps once when the activity is created
-        appList = getInstalledApps()
+        val appBar = findViewById<View>(R.id.appBarLayout)
+        val list = findViewById<RecyclerView>(R.id.recyclerView)
 
-        // Filter apps based on the hideSystem flag
-        filteredAppList = filterApps(appList)
-
-        // Update the ActionBar title with the number of apps
-        updateActionBarTitle(filteredAppList.size)
-
-        adapter = AppAdapter(filteredAppList)
-        recyclerView.adapter = adapter
-        sortAppsByName()
-    }
-
-    private fun getInstalledApps(): MutableList<AppInfo> {
-        val pm = packageManager
-        val apps = pm.getInstalledApplications(PackageManager.GET_META_DATA)
-        val appInfoList = mutableListOf<AppInfo>()
-
-        for (app in apps) {
-            try {
-                val pacInfo = pm.getPackageInfo(app.packageName, 0)
-                val lastUpdateTime = pacInfo.lastUpdateTime
-                val firstInstallTime = pacInfo.firstInstallTime
-                val installerPackage = pm.getInstallSourceInfo(app.packageName).installingPackageName
-                    ?: "Unknown"
-                val installer = getInstallerLabel(pm, installerPackage)
-
-                appInfoList.add(
-                    AppInfo(
-                        app.loadLabel(pm).toString(),
-                        lastUpdateTime,
-                        firstInstallTime,
-                        installer,
-                        pacInfo.applicationInfo?.flags ?: 0
-                    )
-                )
-            } catch (e: PackageManager.NameNotFoundException) {
-                // Handle the case where package info is not found
-            }
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root)) { _, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            // Status bar height goes into the app bar, so its black background
+            // extends behind the status bar
+            appBar.updatePadding(left = bars.left, top = bars.top, right = bars.right)
+            // Navigation bar height goes into the list so the last card can scroll clear of it
+            list.updatePadding(left = bars.left, right = bars.right, bottom = bars.bottom)
+            insets
         }
 
-        return appInfoList
-    }
-
-    private fun getInstallerLabel(pm: PackageManager, packageName: String): String {
-        return if (packageName != "Unknown") {
-            val installerAppInfo = pm.getApplicationInfo(packageName, 0)
-            installerAppInfo.loadLabel(pm).toString()
-        } else {
-            "Unknown"
+        findViewById<RecyclerView>(R.id.recyclerView).apply {
+            layoutManager = LinearLayoutManager(this@MainActivity)
+            adapter = this@MainActivity.adapter
         }
-    }
 
-    private fun filterApps(appList: MutableList<AppInfo>): MutableList<AppInfo> {
-        if (hideSystem) {
-            return appList.filter { it.flags and ApplicationInfo.FLAG_SYSTEM == 0 }.toMutableList()
-        } else {
-            return appList.toMutableList()
+        viewModel.apps.observe(this) { list ->
+            adapter.updateData(list)
+            supportActionBar?.title = "MyApps (${list.size})"
         }
-    }
-
-    private fun updateActionBarTitle(appCount: Int) {
-        supportActionBar?.title = "MyApps ($appCount)"
     }
 
     override fun onCreateOptionsMenu(menu: Menu?): Boolean {
@@ -98,45 +55,10 @@ class MainActivity : AppCompatActivity() {
         return true
     }
 
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        when (item.itemId) {
-            R.id.sort_by_name -> {
-                sortAppsByName()
-                return true
-            }
-            R.id.sort_by_date -> {
-                sortAppsByDate()
-                return true
-            }
-            R.id.toggle_system -> {
-                hideSystem = !hideSystem
-                filteredAppList = filterApps(appList)
-                adapter.updateData(filteredAppList)
-                updateActionBarTitle(filteredAppList.size)
-                return true
-            }
-        }
-        return super.onOptionsItemSelected(item)
-    }
-
-    private fun sortAppsByName() {
-        if (isAppNameAscending) {
-            appList.sortByDescending { it.name }
-        } else {
-            appList.sortBy { it.name }
-        }
-        isAppNameAscending = !isAppNameAscending
-        adapter.updateData(filterApps(appList))
-    }
-
-    private fun sortAppsByDate() {
-        if (isAppDateAscending) {
-            appList.sortByDescending { it.lastUpdate }
-        } else {
-            appList.sortBy { it.lastUpdate }
-        }
-        isAppDateAscending = !isAppDateAscending
-        adapter.updateData(filterApps(appList))
+    override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
+        R.id.sort_by_name -> { viewModel.sortBy(SortKey.NAME); true }
+        R.id.sort_by_date -> { viewModel.sortBy(SortKey.DATE); true }
+        R.id.toggle_system -> { viewModel.toggleSystem(); true }
+        else -> super.onOptionsItemSelected(item)
     }
 }
-

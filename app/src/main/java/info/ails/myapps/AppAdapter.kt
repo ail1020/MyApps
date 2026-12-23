@@ -8,7 +8,14 @@ import androidx.recyclerview.widget.RecyclerView
 import java.text.DateFormat
 
 // RecyclerView Adapter to display the list of apps
-class AppAdapter(private val apps: MutableList<AppInfo>) : RecyclerView.Adapter<AppAdapter.AppViewHolder>() {
+class AppAdapter : RecyclerView.Adapter<AppAdapter.AppViewHolder>() {
+
+    private var apps: List<AppInfo> = emptyList()
+
+    fun updateData(newData: List<AppInfo>) {
+        apps = newData
+        notifyDataSetChanged()
+    }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): AppViewHolder {
         val view = LayoutInflater.from(parent.context).inflate(R.layout.item_app, parent, false)
@@ -18,12 +25,6 @@ class AppAdapter(private val apps: MutableList<AppInfo>) : RecyclerView.Adapter<
     override fun onBindViewHolder(holder: AppViewHolder, position: Int) {
         val app = apps[position]
         holder.bind(app)
-    }
-
-    fun updateData(newData: MutableList<AppInfo>) {
-        apps.clear()
-        apps.addAll(newData)
-        notifyDataSetChanged()
     }
 
     override fun getItemCount(): Int = apps.size
